@@ -226,7 +226,7 @@
       .catch((err) => console.error('building models failed:', err));
 
     state.atlas = await loadAtlasCatalog();
-    state.atlas.layers.forEach((l) => state.enabled.set(l.id, false));
+    state.atlas.layers.forEach((l) => state.enabled.set(l.id, !!l.default_visible));
     state.survey = await loadSurveyCatalog();
     state.survey.layers.forEach((l) => state.enabled.set(l.id, false));
     state.simulation = await loadSimulationCatalog();

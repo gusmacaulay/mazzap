@@ -1,0 +1,21 @@
+{
+  "name": "au-national",
+  "title": "Australian national datasets - DEA, SLGA, ABARES, Geofabric, NVIS/IBRA",
+  "description": "A national Australian pack for farm and landscape twins. It keeps Australian source names, layer labels, styling, and conservative vegetation interpretation out of the engine core. Most datasets are ingested through the generic GDAL path today; key-gated sources such as SLGA/TERN can be added once credentials are available.",
+  "coverage": "Australia",
+  "hooks": {
+    "vegetation": "vegetation.py",
+    "layers": "layers.py"
+  },
+  "fetch_scripts": [
+    "fetch_au_layers.py"
+  ],
+  "source_families": [
+    "Digital Earth Australia",
+    "Soil and Landscape Grid of Australia / TERN",
+    "ABARES ACLUMP / CLUM",
+    "Bureau of Meteorology Geofabric and climate/water data",
+    "DCCEEW NVIS, IBRA and protected-area/biodiversity datasets",
+    "State and territory imagery, cadastre, water and vegetation portals"
+  ]
+}

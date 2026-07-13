@@ -28,6 +28,24 @@ import numpy as np
 from osgeo import gdal, ogr, osr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+def _preparse_data_dir(argv):
+    """build_viewer_layers reads TWIN_DATA_DIR at import time. Honor
+    add_layer.py --data-dir early so alternate twins do not accidentally fall
+    back to ./data/georef.json before argparse runs."""
+    for i, arg in enumerate(argv):
+        if arg == "--data-dir" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("--data-dir="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+_early_data_dir = _preparse_data_dir(sys.argv[1:])
+if _early_data_dir:
+    os.environ["TWIN_DATA_DIR"] = _early_data_dir
+
 import build_viewer_layers as bvl
 import twin_georef
 import twin_store
@@ -245,6 +263,8 @@ def main():
     ap.add_argument("--value-unit", help="raster value unit, e.g. percent, m, cm, year")
     ap.add_argument("--value-classification", choices=("categorical", "continuous"),
                     help="whether raster cell values are named classes or measurements")
+    ap.add_argument("--default-visible", action="store_true",
+                    help="show this atlas layer on first viewer load")
     ap.add_argument("--data-dir", default=os.environ.get("TWIN_DATA_DIR"),
                     help="the twin's data dir (default: ./data or $TWIN_DATA_DIR) — "
                     "set this to add a layer to a scratch/alternate twin")
@@ -282,7 +302,10 @@ def main():
         n, geom = localize_vector_any_crs(args.source, args.src_crs, name, label,
                                           layer_name=args.layer)
         style = bvl.PACK.vector_style(name) if bvl.PACK else None
-        _lbl, fill, stroke, geom = style or bvl.auto_style(name, geom)
+        if style and len(style) == 5:
+            _lbl, fill, stroke, geom, _categorical = style
+        else:
+            _lbl, fill, stroke, geom = style or bvl.auto_style(name, geom)
         entry = {"id": name, "label": label, "type": geom,
                  "file": "atlas/local/%s.geojson" % name,
                  "fill": fill, "stroke": stroke, "feature_count": n,
@@ -296,6 +319,8 @@ def main():
     for key in ("description", "uses", "value_kind", "value_unit", "value_classification"):
         if sidecar.get(key) not in (None, ""):
             entry[key] = sidecar[key]
+    if args.default_visible:
+        entry["default_visible"] = True
 
     total = upsert_viewer_layer(entry)
 

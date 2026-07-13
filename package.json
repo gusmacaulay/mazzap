@@ -33,6 +33,7 @@
     "et-water-balance": "python3 scripts/et_water_balance.py",
     "fetch-gridmet": "python3 packs/us-national/fetch_gridmet_forcing.py",
     "fetch-national-layers": "python3 scripts/fetch_national_layers.py",
+    "fetch-au-layers": "python3 packs/au-national/fetch_au_layers.py",
     "ingest-manual-layers": "python3 scripts/ingest_manual_layers.py",
     "demo": "python3 scripts/build_from_aoi.py --aoi packs/us-national/demo/flatirons_aoi.shp --data-dir twins/demo/data --name 'Flatirons demo' --force",
     "serve-demo": "TWIN_DATA_DIR=twins/demo/data PORT=4174 node server.js",

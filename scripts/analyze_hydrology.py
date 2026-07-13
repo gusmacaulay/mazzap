@@ -65,6 +65,7 @@ def _use_data_dir(data_dir):
     D = os.path.abspath(data_dir)
     STORE_PATH = os.path.join(D, "twin.gpkg")
     twin_store.JOURNAL_DIR = os.path.join(D, "journal")
+    twin_georef.GEOREF_PATH = os.path.join(D, "georef.json")
 
 
 # ------------------------------------------------------------ raster helpers
@@ -238,6 +239,9 @@ def soil_fields(grid):
     (restrictive-layer seep weight and hydraulic parameters) simply drop out."""
     feats_path = os.path.join(D, "soils", "features.geojson")
     if not os.path.exists(feats_path):
+        slga = slga_soil_fields(grid)
+        if slga is not None:
+            return slga
         h, w = grid["height"], grid["width"]
         return {"mukey": np.full((h, w), None, dtype=object),
                 "restrictive_cm": np.full((h, w), np.nan),
@@ -315,6 +319,83 @@ def soil_fields(grid):
             "per_mukey": per_mukey, "available": True}
 
 
+def _read_value_grid(layer_id):
+    path = os.path.join(D, "atlas", "local", layer_id + ".grid.json")
+    if not os.path.exists(path):
+        return None
+    g = json.load(open(path))
+    return {
+        "bounds": g["bounds_local"],
+        "width": int(g["width"]),
+        "height": int(g["height"]),
+        "values": g.get("values") or [],
+    }
+
+
+def _sample_value_grid(src, x, y):
+    if src is None:
+        return np.nan
+    minx, miny, maxx, maxy = src["bounds"]
+    if not (minx <= x <= maxx and miny <= y <= maxy):
+        return np.nan
+    width, height = src["width"], src["height"]
+    col = min(width - 1, max(0, int((x - minx) / ((maxx - minx) or 1.0) * width)))
+    row = min(height - 1, max(0, int((maxy - y) / ((maxy - miny) or 1.0) * height)))
+    try:
+        v = src["values"][row][col]
+    except (IndexError, TypeError):
+        return np.nan
+    return np.nan if v is None else float(v)
+
+
+def slga_soil_fields(grid):
+    """Australian fallback: derive coarse hydrologic soil groups from SLGA
+    texture rasters. This is intentionally lower-confidence than SSURGO HSG; it
+    gives the rain scenario spatial soil contrast until an Australian hydraulic
+    classification source is wired."""
+    clay_grid = _read_value_grid("slga_clay")
+    sand_grid = _read_value_grid("slga_sand")
+    if clay_grid is None or sand_grid is None:
+        return None
+    depth_grid = _read_value_grid("slga_depth_of_soil")
+    h, w = grid["height"], grid["width"]
+    mukey = np.full((h, w), None, dtype=object)
+    restrictive_cm = np.full((h, w), np.nan)
+    hsg = np.full((h, w), None, dtype=object)
+    ksat_min = np.full((h, w), np.nan)
+    for r in range(h):
+        y = grid["maxY"] - r * grid["ystep"]
+        for c in range(w):
+            x = grid["minX"] + c * grid["xstep"]
+            clay = _sample_value_grid(clay_grid, x, y)
+            sand = _sample_value_grid(sand_grid, x, y)
+            if not (np.isfinite(clay) and np.isfinite(sand)):
+                continue
+            if sand >= 70 and clay < 15:
+                group, ksat = "A", 25.0
+            elif sand >= 50 and clay < 25:
+                group, ksat = "B", 10.0
+            elif clay < 40:
+                group, ksat = "C", 3.0
+            else:
+                group, ksat = "D", 1.0
+            mukey[r, c] = "SLGA_TEXTURE"
+            hsg[r, c] = group
+            ksat_min[r, c] = ksat
+            depth = _sample_value_grid(depth_grid, x, y)
+            if np.isfinite(depth):
+                restrictive_cm[r, c] = depth
+    return {"mukey": mukey, "restrictive_cm": restrictive_cm, "hsg": hsg,
+            "ksat_min": ksat_min, "per_mukey": {
+                "SLGA_TEXTURE": {
+                    "restrictive_cm": "slga_depth_of_soil",
+                    "hsg": "derived from slga_sand + slga_clay",
+                    "ksat_min": "coarse class default",
+                    "muname": "SLGA texture-derived hydrologic class",
+                }
+            }, "available": True, "source": "SLGA texture rasters"}
+
+
 # ------------------------------------------------------------- seep scoring
 
 def seep_scores(fields, soils, grid):
@@ -359,8 +440,9 @@ def seep_scores(fields, soils, grid):
 def top_candidates(score, grid, n=8, min_score=55.0, min_sep_m=30.0):
     """Local best seep candidates: greedy pick of highest-scoring cells with a
     minimum separation, reported in scene + geographic coordinates."""
-    fwd, _ = twin_georef.transformers()
-    ox, oy = twin_georef.origin()
+    georef_path = os.path.join(D, "georef.json")
+    fwd, _ = twin_georef.transformers(georef_path)
+    ox, oy = twin_georef.origin(georef_path)
     flat = np.nan_to_num(score, nan=-1).ravel()
     order = np.argsort(flat)[::-1]
     h, w = score.shape
@@ -441,8 +523,9 @@ def wetland_overlap(score, grid):
     if not os.path.exists(path):
         return None
     fc = json.load(open(path))
-    to_utm = twin_georef.from_wgs84_transformer()
-    ox, oy = twin_georef.origin()
+    georef_path = os.path.join(D, "georef.json")
+    to_utm = twin_georef.from_wgs84_transformer(georef_path)
+    ox, oy = twin_georef.origin(georef_path)
 
     def localize(coords):
         out = []

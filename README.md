@@ -744,6 +744,10 @@ VEIL from data; nothing in the engine names a CRS, a layer, or a species.
   styling, regional attribute enrichment. National datasets
   (3DEP/NAIP/NLCD/LANDFIRE/GAP/gSSURGO) belong in `us-national`-style packs,
   distinct from both the engine core and any one region.
+- **`packs/au-national`** is the Australian starter pack. It adds Australian
+  layer labels, styling and conservative vegetation interpretation for DEA,
+  SLGA/TERN, ABARES CLUM, BoM Geofabric, NVIS, IBRA, CAPAD and state/farm
+  layers. See [docs/australia.md](docs/australia.md).
 
 ```
 server.js                 zero-dependency static server (+ /api/chat, /api/* )

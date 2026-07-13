@@ -1,6 +1,8 @@
 # Dependencies and local runtime noise
 node_modules/
 .venv-live/
+.nix-python-overlay/
+.nix-venv/
 *.log
 # OpenAI API key for the chat panel (read by server.js; never commit)
 .openai_key
